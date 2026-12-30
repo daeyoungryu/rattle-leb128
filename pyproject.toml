@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rattle-leb128"
+version = "0.1.0"
+description = "Encode unsigned 32-bit integers into one canonical LEB128 stream"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "leb128==1.0.9"]
+
+[tool.setuptools]
+py-modules = ["rattle_leb128"]
+include-package-data = false
