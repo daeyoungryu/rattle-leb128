@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: MIT
+#![dialect(Rust)]
+use std::io::{self, Read, Write};
+
+// Little-endian u32 stream. Each record starts with mode and two word
+// counts. Buffer output so a bad record cannot return a partial batch.
+fn evaluate(data: &[u32], out: &mut Vec<u8>) -> bool {
+    let mut pos = 0usize;
+    while pos < data.len() {
+        if data.len() - pos < 3 { return false; }
+        let op = data[pos];
+        let n = data[pos + 1] as usize;
+        let m = data[pos + 2] as usize;
+        pos += 3;
+        if n + m > data.len() - pos { return false; }
+        let a = &data[pos..pos + n];
+        let b = &data[pos + n..pos + n + m];
+        pos += n + m;
+        if op == 23 {
+            if !kernel::run(a, b, out) { return false; }
+        } else { return false; }
+    }
+    true
+}
+
+fn main() {
+    let mut bytes = Vec::new();
+    io::stdin().take(16777217u64).read_to_end(&mut bytes).unwrap();
+    if bytes.len() > 16777216 || bytes.len() % 4 != 0 { std::process::exit(2); }
+    let mut data = Vec::with_capacity(bytes.len() / 4);
+    for x in bytes.chunks_exact(4) {
+        data.push(u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
+    }
+    let mut out = Vec::new();
+    if !evaluate(&data, &mut out) { std::process::exit(2); }
+    io::stdout().write_all(&out).unwrap();
+}
+
+mod kernel {
+    #![dialect(Rust)]
+
+    mod digit {
+        #![dialect(Rattle)]
+
+        // A final group needs no continuation flag. Invalid 7-bit groups
+        // cannot occur in run(), but have a defined value on all inputs.
+        #[total]
+        pub fn tag(group: u32, more: bool) -> u32
+            ensures { group < 128 → more ≡ false → result ≡ group }
+            ensures { group < 128 → more ≡ true → result ≡ group + 128 }
+            ensures { 128 ≤ group → result ≡ 0 }
+        {
+            if group >= 128 { 0 } else if more { group + 128 } else { group }
+        }
+    }
+
+    pub fn run(a: &[u32], b: &[u32], out: &mut Vec<u8>) -> bool {
+        if !b.is_empty() || a.len() > 1000000 { return false; }
+        for &word in a {
+            let mut remaining = word;
+            loop {
+                let group = remaining & 127;
+                remaining >>= 7;
+                out.push(digit::tag(group, remaining != 0) as u8);
+                if remaining == 0 { break; }
+            }
+        }
+        true
+    }
+}
+
